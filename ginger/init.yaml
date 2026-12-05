@@ -29,6 +29,5 @@ commands:
   command_type: target
   current_dir: /
   args: []
-  # Temporary: root so the TPM quote test can open /dev/tpmrm0 (root:root 0600, no udev).
-  uid: 0
-  gid: 0
+  uid: 10
+  gid: 10
