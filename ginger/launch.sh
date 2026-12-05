@@ -49,7 +49,3 @@ qemu-system-x86_64 \
   -drive if=pflash,format=raw,unit=0,file="${OVMF_CODE}",readonly=on \
   -drive if=pflash,format=raw,unit=1,file="${OVMF_VARS}"
 
-# Options for the TPM
-#  -chardev socket,id=chrtpm,path=../target/tpm/swtpm-sock \
-#  -tpmdev emulator,id=tpm0,chardev=chrtpm \
-#  -device tpm-tis,tpmdev=tpm0 \
