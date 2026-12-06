@@ -8,7 +8,9 @@ files:
   destination: '/sbin/hello-ginger'
   uid: 10
   permissions: 0o500
-  label: 'hello_exec'
+  release:
+    name: { auto: note }
+    version: { auto: note }
 - source: './html/*'
   destination: '/etc/'
   uid: 10
