@@ -12,8 +12,6 @@ It listens on port 8080 and serves:
 
 ## Prerequisites
 
-- The `ginger` repository checked out next to this one (`../ginger`). The build script uses
-  its `ginger-build` crate.
 - Rust with the musl target: `rustup target add x86_64-unknown-linux-musl`.
 - A linker that supports `--package-metadata`: GNU ld 2.39 or later, lld 15 or later, or mold.
 - `gingervm`, with a toolchain installed (`sudo gingervm toolchain install`), logged in to the
@@ -45,10 +43,18 @@ writes disks and needs root. The commands that only talk to the console do not.
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-`build.rs` stamps the binary with an ELF package note holding its name and version. The image
-config reads both from that note (`{ auto: note }`), and the build fails without it. The version
-comes from git: `0.1.0` on a clean commit tagged `0.1.0` or `v0.1.0`, otherwise `0.1.0-<12-char commit>`, with
-`+dirty` added when the working tree has changes. To check it:
+`build.rs` stamps the binary with an ELF package note holding its name and version, using
+`build/ginger_build.rs`, a copy of the `ginger-build` crate from the ginger repository. The image
+config reads both from that note (`{ auto: note }`), and the build fails without it.
+
+The version comes from git:
+
+- `0.1.0` on a clean commit tagged `0.1.0` or `v0.1.0`;
+- otherwise `0.1.0-<12-char commit>`;
+- with `+dirty` added when the working tree has changes.
+
+To build outside a git clone, set the version yourself with
+`GINGER_BUILD_VERSION_OVERRIDE=<version>`. To check it:
 
 ```shell
 readelf -n target/x86_64-unknown-linux-musl/release/hello-ginger
