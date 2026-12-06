@@ -8,3 +8,6 @@ actix-web = "4"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 ginger-tpm = { path = "../ginger/crates/ginger-tpm" }
+
+[build-dependencies]
+ginger-build = { path = "../ginger/crates/ginger-build" }
