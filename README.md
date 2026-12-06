@@ -119,7 +119,7 @@ writable by QEMU. Rebuild the store after every new deployment.
 ### 5. Create the data disk
 
 ```shell
-sudo env HOME="$HOME" gingervm data-disk create --config data.yaml
+sudo env HOME="$HOME" gingervm data-disk create --config data.yaml --vars vars.json
 ```
 
 This writes `../target/disk_data.raw`, which is mounted at `/var`. It only needs creating once.
