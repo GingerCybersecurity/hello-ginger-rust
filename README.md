@@ -1,6 +1,7 @@
 # Hello Ginger
 
-A small Actix web server, built into a Ginger disk and booted in QEMU with Secure Boot enforced.
+A small Actix web server, built into a Ginger disk and booted in QEMU with Secure Boot enforced
+and a virtual TPM, so the appraiser checks the guest's IMA log against a quote the TPM signed.
 It listens on port 8080 and serves:
 
 | Path | Response |
@@ -16,7 +17,7 @@ It listens on port 8080 and serves:
 - A linker that supports `--package-metadata`: GNU ld 2.39 or later, lld 15 or later, or mold.
 - `gingervm`, with a toolchain installed (`sudo gingervm toolchain install`), logged in to the
   console (`gingervm login`).
-- QEMU, OVMF (`/usr/share/OVMF/OVMF_CODE_4M.secboot.fd`), `qemu-nbd` and `bridge-utils`.
+- QEMU, OVMF (`/usr/share/OVMF/OVMF_CODE_4M.secboot.fd`), `swtpm`, `qemu-nbd` and `bridge-utils`.
 - An organization, an image and a server in the console. Create the image and server once:
 
   ```shell
@@ -77,11 +78,27 @@ VERSION=<image-version-id>
 
 ### 3. Create the server deployment
 
+The deployment names the attestation key its TPM quotes with, so provision that key first. The
+VM's TPM is `swtpm` serving the state directory `../target/tpm`, and the key lives in that
+directory's saved state:
+
+```shell
+gingervm tpm provision-ak --tpm-state ../target/tpm --output ak.pem
+```
+
+Run it without `sudo`: a state directory owned by root can't be served by the `swtpm` that
+`launch.sh` starts as you. The VM must be off, since `swtpm` locks the directory. Provision once
+and keep `ak.pem` (it is ignored by git). Provision again only if you delete `../target/tpm`, and
+then build a new deployment, because the old one names the old key.
+
 ```shell
 sudo gingervm server deployment create --org "$ORG" --server "$SERVER" \
     --config deployment.yaml --version "$VERSION" --vars vars.json \
-    --with-rootfs ../target/disk_image.raw --git-commit
+    --with-rootfs ../target/disk_image.raw --tpm-ak ak.pem --git-commit
 ```
+
+`--tpm-ak` turns on TPM appraisal: the appraiser then requires a quote signed by that key with
+every IMA log, and checks that the log replays into the PCR 10 the TPM signed.
 
 `--with-rootfs` copies the image disk's ESP and root filesystem onto the deployment disk, so
 `../target/disk_deployment.raw` is a whole bootable system and the image disk is not booted.
@@ -136,6 +153,9 @@ Then boot:
 ```shell
 sh launch.sh
 ```
+
+`launch.sh` starts `swtpm` on `../target/tpm` in the background and attaches it to the guest as
+its TPM, so that directory must hold the key from step 3.
 
 The guest comes up at `192.168.42.100` (see `init.yaml`):
 
