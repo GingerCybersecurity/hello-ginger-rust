@@ -26,11 +26,6 @@ if [ "${VARS_SIZE}" -ne 540672 ]; then
   echo "         firmware will ignore it and Secure Boot will not be enforced" >&2
 fi
 
-swtpm socket --tpm2 \
-  --tpmstate dir=../target/tpm \
-  --ctrl type=unixio,path=../target/tpm/swtpm-sock \
-  --log file=../target/tpm/swtpm.log,level=20 &
-
 # q35 with SMM, plus the secure pflash property: without them the guest can rewrite the variable
 # store, and a store anything can edit enforces nothing.
 qemu-system-x86_64 \
@@ -41,9 +36,6 @@ qemu-system-x86_64 \
   -nographic \
   -netdev tap,id=ginger,ifname=tap2,script=no,downscript=no \
   -device virtio-net-pci,netdev=ginger,mac=50:54:00:00:00:66 \
-  -chardev socket,id=chrtpm,path=../target/tpm/swtpm-sock \
-  -tpmdev emulator,id=tpm0,chardev=chrtpm \
-  -device tpm-tis,tpmdev=tpm0 \
   -drive if=virtio,format=raw,file="${DEPLOYMENT_DISK}" \
   -drive if=virtio,format=raw,file="${DATA_DISK}" \
   -drive if=pflash,format=raw,unit=0,file="${OVMF_CODE}",readonly=on \
