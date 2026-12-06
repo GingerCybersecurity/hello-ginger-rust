@@ -13,30 +13,23 @@ It listens on port 8080 and serves:
 
 ## Prerequisites
 
-- Rust with the musl target: `rustup target add x86_64-unknown-linux-musl`.
-- A linker that supports `--package-metadata`: GNU ld 2.39 or later, lld 15 or later, or mold.
-- `gingervm`, with a toolchain installed (`sudo gingervm toolchain install`), logged in to the
-  console (`gingervm login`).
-- QEMU, OVMF (`/usr/share/OVMF/OVMF_CODE_4M.secboot.fd`), `swtpm`, `qemu-nbd` and `bridge-utils`.
-- An organization, an image and a server in the console. Create the image and server once:
+See <https://www.gingercybersecurity.com/setup-dev.html> for setting up a development machine.
 
-  ```shell
-  gingervm image create --org <org-id> --name hello-ginger
-  gingervm server create --org <org-id> --name hello-ginger --ipv4 192.168.42.100
-  ```
-
-The steps below use these shell variables:
+The instructions below assume the image and server have already been created, and that these
+shell variables are set:
 
 ```shell
-ORG=<org-id>
-IMAGE=<image-id>
-SERVER=<server-id>
+org_id=<organization-id>
+image_id=<image-id>
+server_id=<server-id>
 ```
 
 ## Building
 
 The disk builds read relative paths, so run them from `ginger/`. Each `gingervm` build command
-writes disks and needs root. The commands that only talk to the console do not.
+writes disks and needs root. Run those as `sudo env HOME="$HOME" gingervm ...`, so `gingervm`
+finds your console credentials and build toolchain under your home directory rather than root's.
+The commands that only talk to the console don't need `sudo`.
 
 ### 1. Build the binary
 
@@ -44,8 +37,7 @@ writes disks and needs root. The commands that only talk to the console do not.
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-`build.rs` stamps the binary with an ELF package note holding its name and version, using
-`build/ginger_build.rs`, a copy of the `ginger-build` crate from the ginger repository. The image
+`build.rs` stamps the binary with an ELF package note holding its name and version. The image
 config reads both from that note (`{ auto: note }`), and the build fails without it.
 
 The version comes from git:
@@ -65,7 +57,7 @@ readelf -n target/x86_64-unknown-linux-musl/release/hello-ginger
 
 ```shell
 cd ginger
-sudo gingervm image version create --org "$ORG" --image "$IMAGE" \
+sudo env HOME="$HOME" gingervm image version create --org "$org_id" --image "$image_id" \
     --config image.yaml --name <version-name> --vars vars.json --git-commit
 ```
 
@@ -73,7 +65,7 @@ This writes `../target/disk_image.raw` and publishes the image version. It print
 ID; keep it:
 
 ```shell
-VERSION=<image-version-id>
+image_version_id=<image-version-id>
 ```
 
 ### 3. Create the server deployment
@@ -92,8 +84,8 @@ and keep `ak.pem` (it is ignored by git). Provision again only if you delete `..
 then build a new deployment, because the old one names the old key.
 
 ```shell
-sudo gingervm server deployment create --org "$ORG" --server "$SERVER" \
-    --config deployment.yaml --version "$VERSION" --vars vars.json \
+sudo env HOME="$HOME" gingervm server deployment create --org "$org_id" --server "$server_id" \
+    --config deployment.yaml --version "$image_version_id" --vars vars.json \
     --with-rootfs ../target/disk_image.raw --tpm-ak ak.pem --git-commit
 ```
 
@@ -106,7 +98,7 @@ dm-verity protects the root filesystem, and the deployment signs its own kernel.
 deployment's ID; keep it:
 
 ```shell
-DEPLOYMENT=<deployment-id>
+server_deployment_id=<server-deployment-id>
 ```
 
 `--git-commit` on steps 2 and 3 records this repository's commit, so an auditor can trace a disk
@@ -115,7 +107,7 @@ back to the change that produced it. Leave it off if you don't want that.
 ### 4. Build the UEFI variable store
 
 ```shell
-gingervm image version nvram --deployment "$DEPLOYMENT" --server "$SERVER" \
+gingervm image version nvram --deployment "$server_deployment_id" --server "$server_id" \
     --format ovmf --output UEFI_VARS.fd
 ```
 
@@ -127,7 +119,7 @@ writable by QEMU. Rebuild the store after every new deployment.
 ### 5. Create the data disk
 
 ```shell
-sudo gingervm data-disk create --config data.yaml
+sudo env HOME="$HOME" gingervm data-disk create --config data.yaml
 ```
 
 This writes `../target/disk_data.raw`, which is mounted at `/var`. It only needs creating once.
