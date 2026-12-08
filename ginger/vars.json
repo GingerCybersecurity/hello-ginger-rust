@@ -1,5 +1,8 @@
 {
     "html": {
         "name": "Tera"
+    },
+    "networking": {
+        "source": "config"
     }
 }

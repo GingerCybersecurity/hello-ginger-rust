@@ -1,8 +1,8 @@
 # Hello Ginger
 
 A small Actix web server, built into a Ginger disk and booted in QEMU with Secure Boot enforced
-and a virtual TPM, so the appraiser checks the guest's IMA log against a quote the TPM signed.
-It listens on port 8080 and serves:
+and a virtual TPM, so the appraiser checks the guest's IMA log against a quote the TPM signed. It can
+also [run on AWS](#running-on-aws). It listens on port 8080 and serves:
 
 | Path | Response |
 |---|---|
@@ -131,7 +131,7 @@ The disks are written as root, so give them back to yourself before QEMU opens t
 sudo chown "$USER" ../target/disk_*.raw
 ```
 
-## Running
+## Running in QEMU
 
 Set up the bridge and taps once per boot of the host. Edit `eth_internet` in `setup.sh` to name
 your host's internet-facing interface first:
@@ -158,6 +158,101 @@ curl http://192.168.42.100:8080/
 `launch.sh` refuses to start without `UEFI_VARS.fd`, and warns if the store is not the 528 KiB
 the 4MB OVMF build expects. Firmware ignores a store of the wrong size, and the guest then boots
 with Secure Boot doing nothing.
+
+## Running on AWS
+
+The same image version can run on EC2. The deployment becomes an AMI, and `/var` is an EBS volume.
+Nothing in the configuration files is specific to an AWS account.
+
+Run these steps on an EC2 instance, so `gingervm` can attach the volume to it, and from `ginger/`.
+Do steps 1 and 2 of [Building](#building) first. The variable store isn't needed: the AMI holds its
+own.
+
+### 1. Set the AWS environment
+
+```shell
+export AWS_PROFILE=<profile>
+export AWS_REGION=<region>
+aws sso login   # if the profile signs in with SSO
+```
+
+`AWS_PROFILE` names the credentials in `~/.aws/config` to use. `sudo` drops these variables, so the
+commands below pass them through.
+
+Besides launching the stack in step 4, the credentials need these permissions:
+
+- **AMI:** `ebs:StartSnapshot`, `ebs:PutSnapshotBlock`, `ebs:CompleteSnapshot`,
+  `ec2:RegisterImage`, `ec2:CreateTags`, `ec2:DescribeImages` and `ec2:DescribeSnapshots`
+- **Data volume:** `ec2:CreateVolume`, `ec2:AttachVolume`, `ec2:DetachVolume` and
+  `ec2:DescribeVolumes`
+
+### 2. Create the server deployment as an AMI
+
+```shell
+sudo env HOME="$HOME" AWS_PROFILE="$AWS_PROFILE" AWS_REGION="$AWS_REGION" \
+    gingervm server deployment create --org "$org_id" --server "$server_id" \
+    --config deployment.yaml --version "$image_version_id" --env aws --vars vars_aws.json \
+    --with-rootfs ../target/disk_image.raw --git-commit
+```
+
+`--env aws` selects the AMI, and `vars_aws.json` has the guest get its address from DHCP. There is
+no `--tpm-ak`, because that key belongs to the QEMU guest's TPM.
+
+It prints the AMI's ID, then the deployment's. Keep the first:
+
+```shell
+ami_id=<ami-id>
+```
+
+The AMI is tagged with `ginger_server_id` and `ginger_deployment_id`, so a running instance can be
+traced to its deployment in the console.
+
+### 3. Create the data volume
+
+Create the volume in the availability zone of the instance you are building on:
+
+```shell
+export DATA_VOLUME_ID=$(aws ec2 create-volume --size 1 --volume-type gp3 \
+    --availability-zone <availability-zone> --query VolumeId --output text \
+    --tag-specifications 'ResourceType=volume,Tags=[{Key=Name,Value=hello-ginger-data}]')
+aws ec2 wait volume-available --volume-ids "$DATA_VOLUME_ID"
+```
+
+Then write the data disk onto it. `envsubst` fills in the volume ID in `data.yaml`:
+
+```shell
+envsubst < data.yaml | sudo env HOME="$HOME" AWS_PROFILE="$AWS_PROFILE" AWS_REGION="$AWS_REGION" \
+    gingervm data-disk create --config /dev/stdin --env aws --vars vars_aws.json
+```
+
+This only needs doing once. Doing it again erases `/var`.
+
+### 4. Launch the instance
+
+The subnet must be public, and in the same availability zone as the volume:
+
+```shell
+aws cloudformation deploy --stack-name hello-ginger --template-file stack.yaml \
+    --parameter-overrides AmiId="$ami_id" DataVolumeId="$DATA_VOLUME_ID" \
+        VpcId=<vpc-id> SubnetId=<subnet-id> AllowedCidr=<your-ip>/32
+```
+
+Only `AllowedCidr` can reach the web server. Print its URL with:
+
+```shell
+aws cloudformation describe-stacks --stack-name hello-ginger \
+    --query 'Stacks[0].Outputs' --output table
+```
+
+### Launching a new AMI
+
+The data volume outlives the instance, but can only be attached to one at a time. Delete the stack,
+then repeat step 4 with the new AMI:
+
+```shell
+aws cloudformation delete-stack --stack-name hello-ginger
+aws cloudformation wait stack-delete-complete --stack-name hello-ginger
+```
 
 ## Looking inside the disks
 

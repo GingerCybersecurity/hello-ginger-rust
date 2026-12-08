@@ -2,6 +2,11 @@ disk:
 - type: 'raw'
   path: '../target/disk_data.raw'
   size_mib: 512
+# Written onto an existing EBS volume. envsubst fills in the volume ID.
+- type: 'ebs'
+  volume_id: '${DATA_VOLUME_ID}'
+  environments:
+  - 'aws'
 dirs:
 files:
 
