@@ -2,12 +2,19 @@ disk:
 - type: 'raw'
   path: '../target/disk_deployment.raw'
   size_mib: 512
+# Built locally and uploaded as an AMI. The AWS credentials and region come from the environment.
+- type: 'ami'
+  size_mib: 1024
+  name_prefix: 'hello-ginger'
+  environments:
+  - 'aws'
 dirs:
 files:
 - source: 'init.yaml'
   destination: '/usr/etc/init.yaml'
   uid: 0
   permissions: 0o400
+  template: true
 - source: 'auditd.rules'
   destination: '/usr/etc/auditd/auditd.rules'
   uid: 1

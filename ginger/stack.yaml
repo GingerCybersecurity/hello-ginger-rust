@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Hello Ginger: an instance of a deployment AMI with a data disk at /var'
+
+Parameters:
+  AmiId:
+    Description: 'AMI built by gingervm server deployment create'
+    Type: 'AWS::EC2::Image::Id'
+  DataVolumeId:
+    Description: 'Volume written by gingervm data-disk create'
+    Type: 'AWS::EC2::Volume::Id'
+  VpcId:
+    Description: 'VPC to launch into'
+    Type: 'AWS::EC2::VPC::Id'
+  SubnetId:
+    Description: 'Public subnet in that VPC, in the availability zone of the data volume'
+    Type: 'AWS::EC2::Subnet::Id'
+  AllowedCidr:
+    Description: 'Addresses allowed to reach the web server, e.g. 203.0.113.10/32'
+    Type: 'String'
+    AllowedPattern: '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$'
+  InstanceType:
+    Description: 'Must be a Nitro instance type: Ginger images only boot with UEFI'
+    Type: 'String'
+    Default: 't3.small'
+
+Resources:
+  SecurityGroup:
+    Type: 'AWS::EC2::SecurityGroup'
+    Properties:
+      GroupDescription: 'Allow HTTP to hello-ginger'
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+      - IpProtocol: 'tcp'
+        FromPort: 8080
+        ToPort: 8080
+        CidrIp: !Ref AllowedCidr
+
+  Instance:
+    Type: 'AWS::EC2::Instance'
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      NetworkInterfaces:
+      - DeviceIndex: '0'
+        AssociatePublicIpAddress: true
+        DeleteOnTermination: true
+        SubnetId: !Ref SubnetId
+        GroupSet:
+        - !Ref SecurityGroup
+      # The data disk, which outlives the instance. init finds it by its file system label. It can
+      # only be attached to one instance, so delete this stack before launching another AMI.
+      Volumes:
+      - Device: '/dev/sdf'
+        VolumeId: !Ref DataVolumeId
+      Tags:
+      - Key: 'Name'
+        Value: !Ref 'AWS::StackName'
+
+Outputs:
+  InstanceId:
+    Value: !Ref Instance
+  Url:
+    Value: !Sub 'http://${Instance.PublicIp}:8080/'
